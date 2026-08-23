@@ -71,9 +71,6 @@ export const LIMITS = {
   maxRowLimit: 250_000,
 } as const;
 
-/** Metric names whose value is meaningless without configured key events. */
-export const CONVERSION_METRICS = new Set(['conversions', 'keyEvents']);
-
 export function metricLabel(name: string): string {
   return METRICS.find((m) => m.name === name)?.label ?? name;
 }

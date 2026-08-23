@@ -86,11 +86,13 @@ check('Nach Account gruppiert (3 Konten)', groups === 3, `${groups} optgroups`);
 const firstOption = await view.locator('select option').first().innerText();
 check('Klarname statt nackter ID', firstOption.includes('SVG Süd – GA4'), firstOption);
 
-/* 4 — the conversion caveat from the execution analysis */
+/* 4 — the conversion caveat from the execution analysis (a static warning off
+   catalog.ts, not a live check: get_custom_dimensions_and_metrics carries no
+   conversion-action data on the real server) */
 await view.locator('.chip', { hasText: 'Conversions' }).click();
 await view.locator('.note.warn').first().waitFor({ timeout: 10_000 });
 const warn = await view.locator('.note.warn').first().innerText();
-check('Warnung bei Conversion-Metrik', /liefern/i.test(warn) && /purchase/i.test(warn), warn.slice(0, 90));
+check('Warnung bei Conversion-Metrik', /liefert 0/i.test(warn) && /purchase-action/i.test(warn), warn.slice(0, 90));
 await view.locator('.chip', { hasText: 'Conversions' }).click(); // deselect again
 
 /* 5 — run the report */
@@ -113,20 +115,27 @@ check('run_report aufgerufen', Boolean(reportCall));
 
 if (reportCall) {
   const args = reportCall.params.arguments;
-  check('limit ist reine Ziffernfolge', /^\d+$/.test(args.limit),
-    `limit=${JSON.stringify(args.limit)}`);
-  check('limit nicht doppelt kodiert', !String(args.limit).includes('"'),
-    JSON.stringify(args.limit));
-  check('metrics ist JSON-Array-String', Array.isArray(JSON.parse(args.metrics)));
-  check('dimensions ist JSON-Array-String', Array.isArray(JSON.parse(args.dimensions)));
-  const ranges = JSON.parse(args.date_ranges);
+  // The real server's schema declares these as native JSON types — an array,
+  // an integer — never a JSON-encoded string (that convention belongs to the
+  // n8n port's mcpTrigger, not this server; sending it here gets rejected at
+  // the MCP SDK's own validation layer, verified live).
+  check('limit ist eine echte Zahl, kein String', typeof args.limit === 'number',
+    `limit=${JSON.stringify(args.limit)} (${typeof args.limit})`);
+  check('metrics ist ein echtes Array', Array.isArray(args.metrics), JSON.stringify(args.metrics));
+  check('dimensions ist ein echtes Array', Array.isArray(args.dimensions), JSON.stringify(args.dimensions));
+  const ranges = args.date_ranges;
+  check('date_ranges ist ein echtes Array', Array.isArray(ranges), JSON.stringify(ranges));
   check('genau ein Zeitraum ohne Vergleich', ranges.length === 1, JSON.stringify(ranges));
+  check('Zeitraum nutzt start_date/end_date (proto-Feldnamen, nicht startDate/endDate)',
+    typeof ranges[0]?.start_date === 'string' && typeof ranges[0]?.end_date === 'string',
+    JSON.stringify(ranges[0]));
   check('property_id ohne properties/-Präfix', /^\d+$/.test(args.property_id), args.property_id);
-  const schemaKeys = ['property_id','metrics','dimensions','date_ranges','dimension_filter',
-    'metric_filter','order_bys','limit','offset','currency_code','return_property_quota'];
-  const missing = schemaKeys.filter((k) => !(k in args));
-  check('alle Schema-Parameter mitgesendet (mcpTrigger verlangt das)',
-    missing.length === 0, `fehlen: ${missing.join(', ')}`);
+
+  const requiredKeys = ['property_id', 'metrics', 'dimensions', 'date_ranges'];
+  const missing = requiredKeys.filter((k) => !(k in args));
+  check('Pflichtparameter gesendet', missing.length === 0, `fehlen: ${missing.join(', ')}`);
+  check('unbenutzter optionaler Parameter wird weggelassen, nicht leer gesendet',
+    !('dimension_filter' in args), `Schlüssel: ${Object.keys(args).join(', ')}`);
 }
 
 /* 7 — period comparison produces a second range */
@@ -137,10 +146,10 @@ const all2 = await calls();
 const compareCall = all2.filter((c) => c.method === 'tools/call')
   .filter((c) => c.params?.name === 'run_report').at(-1);
 if (compareCall) {
-  const ranges = JSON.parse(compareCall.params.arguments.date_ranges);
+  const ranges = compareCall.params.arguments.date_ranges;
   check('Vergleich erzeugt zwei Zeiträume', ranges.length === 2, JSON.stringify(ranges));
   check('Vorperiode schließt lückenlos an',
-    ranges.length === 2 && ranges[1].endDate < ranges[0].startDate,
+    ranges.length === 2 && ranges[1].end_date < ranges[0].start_date,
     JSON.stringify(ranges));
 }
 
@@ -152,7 +161,7 @@ const all3 = await calls();
 const totalsCall = all3.filter((c) => c.method === 'tools/call')
   .filter((c) => c.params?.name === 'run_report').at(-1);
 if (totalsCall) {
-  const dims = JSON.parse(totalsCall.params.arguments.dimensions);
+  const dims = totalsCall.params.arguments.dimensions;
   check('Totals-Modus sendet nie eine leere Dimensionsliste', dims.length === 1, JSON.stringify(dims));
   check('Totals-Modus nutzt dateRange als Konstante', dims[0] === 'dateRange', JSON.stringify(dims));
 }
