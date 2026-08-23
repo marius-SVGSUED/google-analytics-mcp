@@ -289,4 +289,7 @@ Nachfiltern** statt vieler kleiner Requests.
   der Diagnose des irreführenden Verbindungstests
 - [`agent-core-prompt.md`](agent-core-prompt.md) — der Core-Prompt des Google-Analytics-Agents,
   kanonische Fassung mit Begründung und Testfragen
+- [`execution-analysis.md`](execution-analysis.md) — Auswertung aller 201 Tool-Aufrufe des
+  laufenden Servers: welche GA4-KPIs tatsächlich abgefragt werden, welche Properties
+  unbeobachtet bleiben und welche zwei Fehlerklassen im Betrieb Roundtrips kosten
 - [`workflows/README.md`](workflows/README.md) — Inventar der erzeugten Workflows
