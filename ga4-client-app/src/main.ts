@@ -29,23 +29,21 @@ import {
   DIMENSIONS,
   LIMITS,
   METRICS,
-  CONVERSION_METRICS,
   defaultRange,
   previousRange,
   isValidIsoDate,
   type CatalogEntry,
   type DateRange,
 } from './catalog';
-import { HANDLED_FIELDS, encodeArgument, findTool, inferFields, type Field } from './schema';
 import {
-  el,
-  renderChart,
-  renderReportTable,
-  renderRowCountNote,
-  renderServerErrors,
-  type Report,
-  type ToolEnvelope,
-} from './render';
+  HANDLED_FIELDS,
+  findTool,
+  inferFields,
+  toWireValue,
+  wireTypeFor,
+  type Field,
+} from './schema';
+import { el, renderChart, renderReportTable, renderRowCountNote, type Report } from './render';
 
 const CLIENT_INFO = { name: 'ga4-query-builder', version: '1.0.0' };
 const REPORT_TOOL = 'run_report';
@@ -90,7 +88,6 @@ let tools: ToolDefinition[] = [];
 let reportTool: ToolDefinition | undefined;
 let extraFields: Field[] = [];
 const extraValues = new Map<string, string>();
-let conversionActions: string[] | null = null;
 let busy = false;
 
 function persist(): void {
@@ -198,8 +195,6 @@ function renderForm(): void {
   propSelect.addEventListener('change', () => {
     state.propertyId = propSelect.value;
     persist();
-    conversionActions = null;
-    void loadConversionActions();
     renderForm();
   });
 
@@ -380,24 +375,26 @@ function renderForm(): void {
   reportSize();
 }
 
+/**
+ * Warns about metrics the execution analysis found unreliable — every
+ * analysed property had only a "purchase" conversion action configured, so
+ * `conversions`/`keyEvents` came back 0 for anything else. This is `catalog.ts`'s
+ * static `caveat` field, not a live per-property check: `get_custom_dimensions_and_metrics`,
+ * the only tool that could tell us a property's actual configured conversion
+ * actions, does not return them (`analytics_mcp/tools/reporting/metadata.py`
+ * returns only `custom_dimensions`/`custom_metrics`) — there is no live data
+ * source for a more specific warning than this.
+ */
 function buildConversionWarning(): HTMLElement | null {
-  const selectedConversion = state.metrics.filter((m) => CONVERSION_METRICS.has(m));
-  if (selectedConversion.length === 0 || conversionActions === null) return null;
-
-  const onlyPurchase =
-    conversionActions.length === 0 ||
-    conversionActions.every((name) => /purchase/i.test(name));
-  if (!onlyPurchase) return null;
-
-  const detail =
-    conversionActions.length === 0
-      ? 'Für diese Property ist keine Conversion-Action definiert.'
-      : `Einzige Conversion-Action: „${conversionActions[0]}".`;
+  const flagged = state.metrics
+    .map((name) => METRICS.find((entry) => entry.name === name))
+    .filter((entry): entry is CatalogEntry => Boolean(entry?.caveat));
+  if (flagged.length === 0) return null;
 
   return el(
     'p',
     { class: 'note warn' },
-    `${selectedConversion.join(' und ')} wird voraussichtlich 0 liefern. ${detail}`,
+    flagged.map((entry) => `${entry.label}: ${entry.caveat}`).join(' · '),
   );
 }
 
@@ -418,11 +415,39 @@ function validate(): string[] {
 
 /* --------------------------------------------------------------- arguments */
 
-function buildDateRanges(): DateRange[] {
+/**
+ * `date_ranges` and `dimension_filter` are structured values, not scalars, so
+ * `toWireValue()`'s array/object handling only gets them onto the wire as a
+ * real JSON array/object — it says nothing about the field *names* inside
+ * them. Those matter too: the server hands `date_ranges` elements straight to
+ * `data_v1beta.DateRange(dr)` and `dimension_filter` to
+ * `data_v1beta.FilterExpression(...)` (`analytics_mcp/tools/reporting/core.py`),
+ * proto-plus constructors that only recognize the protobuf's own field names —
+ * `start_date`, `field_name`, `string_filter`, `match_type` — and reject
+ * anything else outright. Verified live: `DateRange({"startDate": ...})`
+ * raises `ValueError: Unknown field for DateRange: startDate`, not a silent
+ * no-op. Internally this app keeps the camelCase `DateRange` from `catalog.ts`
+ * (it is only ever a local JS value, e.g. for the period-comparison maths);
+ * the two functions below are the one place that shape crosses onto the wire,
+ * so they are the one place that translates it.
+ */
+interface WireDateRange {
+  start_date: string;
+  end_date: string;
+  name?: string;
+}
+
+function toWireDateRange(range: DateRange): WireDateRange {
+  const wire: WireDateRange = { start_date: range.startDate, end_date: range.endDate };
+  if (range.name) wire.name = range.name;
+  return wire;
+}
+
+function buildDateRanges(): WireDateRange[] {
   const current: DateRange = { startDate: state.startDate, endDate: state.endDate, name: 'current' };
-  if (!state.compare) return [current];
+  if (!state.compare) return [toWireDateRange(current)];
   const prev = previousRange(current);
-  return [current, { ...prev, name: 'previous' }];
+  return [toWireDateRange(current), toWireDateRange({ ...prev, name: 'previous' })];
 }
 
 function buildDimensionFilter(): unknown {
@@ -430,54 +455,89 @@ function buildDimensionFilter(): unknown {
   if (!host) return null;
   return {
     filter: {
-      fieldName: 'hostName',
-      stringFilter: { matchType: 'EXACT', value: host },
+      field_name: 'hostName',
+      string_filter: { match_type: 'EXACT', value: host },
     },
   };
 }
 
-function buildArguments(): Record<string, string> {
+/**
+ * Every value here is placed on the wire in the shape the *live* schema for
+ * `run_report` actually demands — see `schema.ts` for why that is not the same
+ * as "always a string". Only `property_id` is genuinely string-shaped; the
+ * rest travel as real arrays, objects, and numbers.
+ *
+ * Optional fields the user has not touched are omitted, not sent empty: an
+ * unset `dimension_filter` is simply absent from the object, matching the
+ * server's own `= None` default. Sending `""` against a schema that demands
+ * `type: "object"` fails the exact same validation this rewrite exists to fix.
+ */
+function buildArguments(): Record<string, unknown> {
   const dimensions = state.totalsOnly ? ['dateRange'] : state.dimensions;
-  const args: Record<string, string> = {
+  const wire = (name: string) => wireTypeFor(reportTool, name);
+
+  const args: Record<string, unknown> = {
     property_id: state.propertyId ?? '',
-    metrics: JSON.stringify(state.metrics),
-    dimensions: JSON.stringify(dimensions),
-    date_ranges: JSON.stringify(buildDateRanges()),
+    metrics: toWireValue(wire('metrics'), state.metrics),
+    dimensions: toWireValue(wire('dimensions'), dimensions),
+    date_ranges: toWireValue(wire('date_ranges'), buildDateRanges()),
   };
 
-  // A number goes onto the wire as digits. It is never JSON-stringified into a
-  // string field, which is exactly how `"25"` reached the server in the logs.
-  args['limit'] = state.limit === null ? '' : String(state.limit);
+  const limitWire = toWireValue(wire('limit'), state.limit);
+  if (limitWire !== undefined) args['limit'] = limitWire;
 
   const filter = buildDimensionFilter();
-  args['dimension_filter'] = filter ? JSON.stringify(filter) : '';
+  const filterWire = filter ? toWireValue(wire('dimension_filter'), filter) : undefined;
+  if (filterWire !== undefined) args['dimension_filter'] = filterWire;
 
   for (const field of extraFields) {
     const raw = extraValues.get(field.name);
-    args[field.name] = raw === undefined ? '' : encodeArgument(field, raw);
+    if (raw === undefined || raw === '') continue; // omit, don't send a placeholder
+    const value = toWireValue(field.wireType, raw);
+    if (value !== undefined) args[field.name] = value;
   }
 
-  // The n8n mcpTrigger declares every $fromAI parameter as required, so optional
-  // ones must still be present — as empty strings, which `Normalize Args` reads
-  // as "not set". Fill in anything the schema knows about that we have not set.
-  if (reportTool) {
-    for (const field of inferFields(reportTool)) {
-      if (!(field.name in args)) args[field.name] = '';
-    }
-  }
   return args;
 }
 
 function showArguments(): void {
-  const args = buildArguments();
   resultHost.replaceChildren();
   const box = el('section');
   box.append(el('h2', {}, `tools/call · ${REPORT_TOOL}`));
-  const pre = el('pre', { class: 'mono scroll-x' });
-  pre.textContent = JSON.stringify(args, null, 2);
-  box.append(pre);
+  try {
+    const args = buildArguments();
+    const pre = el('pre', { class: 'mono scroll-x' });
+    pre.textContent = JSON.stringify(args, null, 2);
+    box.append(pre);
+  } catch (err) {
+    box.append(
+      el(
+        'p',
+        { class: 'note error' },
+        err instanceof Error ? err.message : String(err),
+      ),
+    );
+  }
   resultHost.append(box);
   reportSize();
+}
+
+/**
+ * The server's own error shape (`coordinator.py`'s `call_mcp_tool`, which
+ * catches every exception from the tool itself — e.g. missing Google
+ * credentials — and returns it this way): a lone `{"error": "<message>"}`.
+ * Verified live, and just as importantly: NOT the `{ok, errors: [...],
+ * applied_filters}` envelope the n8n port invents in its own `Shape` step
+ * (`docs/n8n/README.md` §3.2) — this server has no such wrapper, on success
+ * or failure. A successful `run_report` call resolves with the report proto
+ * itself at the top level (see `Report` in `render.ts`), nothing wrapping it.
+ */
+function isServerError(value: unknown): value is { error: string } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Record<string, unknown>).error === 'string'
+  );
 }
 
 /* ------------------------------------------------------------------ actions */
@@ -488,26 +548,34 @@ async function runReport(): Promise<void> {
   resultHost.replaceChildren();
   setStatus(null);
 
-  const args = buildArguments();
   try {
+    const args = buildArguments();
     const result = await callTool(bridge, REPORT_TOOL, args);
-    const envelope = unwrapResult(result) as ToolEnvelope | undefined;
 
-    if (!envelope || typeof envelope !== 'object') {
+    if (result.isError) {
+      // The MCP SDK rejects malformed arguments against the tool's own
+      // inputSchema before the server's handler ever runs — a plain-text
+      // message (e.g. "Input validation error: ... is not of type 'array'"),
+      // not the server's usual JSON error envelope. Show it verbatim: it names
+      // exactly which argument was wrong, and burying it behind the generic
+      // "unexpected response" message would hide the one useful line.
+      const text = result.content?.find((c) => c.type === 'text')?.text;
+      setStatus(el('p', { class: 'note error' }, text || 'Server hat den Aufruf abgelehnt.'));
+      return;
+    }
+
+    const parsed = unwrapResult(result);
+
+    if (isServerError(parsed)) {
+      setStatus(el('p', { class: 'note error' }, parsed.error));
+      return;
+    }
+    if (!parsed || typeof parsed !== 'object') {
       setStatus(el('p', { class: 'note error' }, 'Unerwartete Antwort vom Server.'));
       return;
     }
-    if (envelope.ok === false) {
-      resultHost.append(renderServerErrors(envelope));
-      return;
-    }
 
-    const report = envelope.report as Report | undefined;
-    if (!report) {
-      setStatus(el('p', { class: 'note error' }, 'Antwort enthält keinen Report.'));
-      return;
-    }
-
+    const report = parsed as Report;
     const section = el('section');
     section.append(el('h2', {}, 'Ergebnis'));
     const chart = renderChart(report);
@@ -520,7 +588,7 @@ async function runReport(): Promise<void> {
     // Hand the numbers to the model as well, so the conversation can reason about
     // what the user is looking at.
     bridge.notify('ui/update-model-context', {
-      structuredContent: { tool: REPORT_TOOL, applied_filters: envelope.applied_filters, report },
+      structuredContent: { tool: REPORT_TOOL, report },
     });
   } catch (err) {
     const message =
@@ -536,27 +604,39 @@ async function runReport(): Promise<void> {
   }
 }
 
+interface AccountSummary {
+  display_name?: string;
+  property_summaries?: { property?: string; display_name?: string }[];
+}
+
+/**
+ * `get_account_summaries` hands back `[proto_to_dict(page) for page in ...]`
+ * (`analytics_mcp/tools/admin/info.py`) — a bare array of `AccountSummary`
+ * dicts at the top level, snake_case throughout. No `{accountSummaries: [...]}`
+ * wrapper exists on this server.
+ */
 async function loadProperties(): Promise<void> {
   try {
     const result = await callTool(bridge, 'get_account_summaries', {});
-    const envelope = unwrapResult(result) as
-      | {
-          accountSummaries?: {
-            displayName?: string;
-            propertySummaries?: { property?: string; displayName?: string }[];
-          }[];
-        }
-      | undefined;
+    const parsed = unwrapResult(result);
 
+    if (isServerError(parsed)) {
+      properties = [];
+      setStatus(el('p', { class: 'note warn' }, parsed.error));
+      renderForm();
+      return;
+    }
+
+    const accounts = Array.isArray(parsed) ? (parsed as AccountSummary[]) : [];
     const list: PropertyOption[] = [];
-    for (const account of envelope?.accountSummaries ?? []) {
-      for (const p of account.propertySummaries ?? []) {
+    for (const account of accounts) {
+      for (const p of account.property_summaries ?? []) {
         const id = (p.property ?? '').replace(/^properties\//, '');
         if (!id) continue;
         list.push({
           id,
-          displayName: p.displayName ?? id,
-          account: account.displayName ?? 'Unbekanntes Konto',
+          displayName: p.display_name ?? id,
+          account: account.display_name ?? 'Unbekanntes Konto',
         });
       }
     }
@@ -566,7 +646,6 @@ async function loadProperties(): Promise<void> {
       persist();
     }
     renderForm();
-    void loadConversionActions();
   } catch {
     properties = [];
     setStatus(
@@ -578,27 +657,6 @@ async function loadProperties(): Promise<void> {
       ),
     );
     renderForm();
-  }
-}
-
-/** Establishes whether conversion metrics can return anything but zero. */
-async function loadConversionActions(): Promise<void> {
-  if (!state.propertyId) return;
-  const forProperty = state.propertyId;
-  try {
-    const result = await callTool(bridge, 'get_custom_dimensions_and_metrics', {
-      property_id: forProperty,
-    });
-    const envelope = unwrapResult(result) as
-      | { conversionActions?: { displayName?: string }[] }
-      | undefined;
-    if (state.propertyId !== forProperty) return; // user moved on
-    conversionActions = (envelope?.conversionActions ?? []).map(
-      (a) => a.displayName ?? 'unbenannt',
-    );
-    renderForm();
-  } catch {
-    conversionActions = null;
   }
 }
 

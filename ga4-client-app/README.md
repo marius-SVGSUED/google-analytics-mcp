@@ -97,12 +97,16 @@ Parameter, die das spezialisierte Formular nicht abdeckt, erscheinen automatisch
 unter „Weitere Server-Parameter" — ein neuer Parameter am Server geht damit nie
 still verloren.
 
-Eine Eigenheit der n8n-Portierung: dort ist **jeder** Parameter als `string`
-deklariert, auch Zahlen und JSON-Strukturen (Begründung in
-[`docs/n8n/README.md`](../docs/n8n/README.md) §3.4). Ein Schema allein kann also
-ein Zeilenlimit nicht von einem Filterausdruck unterscheiden; wo ein besseres
-Widget gerechtfertigt ist, entscheidet zusätzlich der Parametername, und alles
-Unbekannte fällt auf ein Textfeld zurück.
+Eine Eigenheit der n8n-Portierung, die **hier nicht gilt**: dort ist jeder
+Parameter als `string` deklariert, auch Zahlen und JSON-Strukturen (Begründung
+in [`docs/n8n/README.md`](../docs/n8n/README.md) §3.4 — `mcpTrigger`s eigene
+Beschränkung). Diese View spricht mit dem echten Python-Server, dessen Schema
+native Typen trägt (`array`, `object`, `integer`, `boolean`); siehe den
+Abschnitt „Wire-Format" unten. Ein Schema allein kann trotzdem ein Zeilenlimit
+nicht von einem Filterausdruck unterscheiden; wo ein besseres Widget
+gerechtfertigt ist, entscheidet zusätzlich der Parametername, und alles
+Unbekannte fällt auf ein generisches Feld zurück, dessen Kodierung ebenfalls
+aus dem Schema kommt (`wireTypeFor()` in [`src/schema.ts`](src/schema.ts)).
 
 **2 · Single-File-Bundle.** `vite-plugin-singlefile` inlined CSS und JS
 vollständig. Der Build ist verifiziert frei von externen Referenzen — Pflicht
@@ -136,23 +140,71 @@ Es gibt in diesem Bundle keinen einzigen `fetch`.
 | 9× Abweisung wegen leerer Dimensionsliste, danach 8 Zusatz-Aufrufe zur Krückensuche | Schalter „Nur Gesamtwerte" sendet `["dateRange"]` — dasselbe Ergebnis, keine Fehlversuche |
 | 12 von 127 Aufrufen bauten den Perioden­vergleich von Hand | Ein Häkchen; die Vorperiode wird lückenlos berechnet |
 | 10 Metriken und 8 Dimensionen decken 99 % ab | Chips in gemessener Häufigkeitsreihenfolge, mit Nutzungszahl im Tooltip |
-| Einzige Conversion-Action ist ein Purchase-Event auf einer Seite ohne Shop | Bei Auswahl von `conversions`/`keyEvents` prüft die View `get_custom_dimensions_and_metrics` und warnt vorab |
+| Einzige Conversion-Action ist ein Purchase-Event auf einer Seite ohne Shop | Bei Auswahl von `conversions`/`keyEvents` warnt die View vorab (statischer Hinweis aus dem Katalog — `get_custom_dimensions_and_metrics` liefert auf diesem Server keine Conversion-Actions, ein Live-Check ist also nicht möglich) |
 | GA4-Limits (9 Dim., 10 Metriken) prüft erst der Server | Chips sperren beim Limit, der Button bleibt deaktiviert |
+
+---
+
+## Wire-Format: dieser Server ist kein n8n-Port
+
+Diese View wurde ursprünglich gegen die Konventionen der n8n-Portierung
+gebaut, aber sie spricht mit dem **echten Python-Server** dieses Forks — und
+der unterscheidet sich in zwei Punkten, beide live gegen einen echten
+Server-Subprozess über echtes stdio verifiziert, nicht vermutet:
+
+1. **Argumente sind native JSON-Typen, keine JSON-kodierten Strings.**
+   `metrics`, `dimensions`, `date_ranges` sind `array`; `dimension_filter` ist
+   `object`; `limit` ist `integer`. Ein String wie `"[\"sessions\"]"` wird von
+   der MCP-SDK-eigenen Schema-Validierung abgelehnt (`isError: true`,
+   `"[\"sessions\"]" is not of type 'array'`), **bevor** der Server-Code
+   überhaupt läuft. `src/schema.ts`s `wireTypeFor()`/`toWireValue()` fragen
+   deshalb bei jedem Feld das *aktuelle* `tools/list`-Schema, statt eine
+   Konvention zu unterstellen.
+2. **Verschachtelte Feldnamen sind snake_case, nicht camelCase.** Der Server
+   reicht `date_ranges`- und `dimension_filter`-Elemente direkt an
+   `google-analytics-data`s proto-plus-Konstruktoren weiter
+   (`analytics_mcp/tools/reporting/core.py`), die nur die Protobuf-eigenen
+   Feldnamen kennen — `start_date`, `field_name`, `string_filter`,
+   `match_type`. Ein camelCase-Feld wie `startDate` wird nicht ignoriert,
+   sondern wirft `ValueError: Unknown field for DateRange: startDate`.
+   Ebenso kommt ein erfolgreicher `run_report`-Report mit
+   `preserving_proto_field_name=True` zurück (`analytics_mcp/tools/utils.py`):
+   `dimension_headers`, `metric_headers`, `row_count`, `metadata.currency_code`
+   — nicht die camelCase-Namen der GA4-REST-API. `src/main.ts`s
+   `toWireDateRange()`/`buildDimensionFilter()` übersetzen an der einzigen
+   Stelle, an der diese Form auf die Leitung geht; `src/render.ts`s `Report`
+   liest die Antwort in genau dieser Form.
+3. **Es gibt keine `{ok, tool, applied_filters, errors: [...]}`-Hülle.** Das
+   ist eine Erfindung des n8n-`Shape`-Schritts
+   (`docs/n8n/README.md` §3.2). Dieser Server liefert bei Erfolg das
+   Tool-Ergebnis unverändert (bei `run_report` also den Report direkt, ohne
+   `.report`-Wrapper) und bei jedem Fehler ein einzelnes `{"error": "..."}`
+   (`coordinator.py`s `call_mcp_tool`, das jede Exception so einfängt).
+
+Alle drei Punkte hat erst ein echter End-to-End-Test aufgedeckt: eine
+Playwright-Suite gegen einen selbstgebauten Mock-Host teilt jede falsche
+Annahme, die in den Mock eingebaut wurde. Der Mock in
+[`test/mock-host.mjs`](test/mock-host.mjs) bildet inzwischen diese drei Punkte
+nach und validiert `run_report`-Argumente grob gegen sein `inputSchema`, damit
+ein Rückfall in JSON-kodierte Strings wieder als `isError` durchschlägt statt
+nur gegen eine veraltete Fixture zu bestehen.
 
 ---
 
 ## Test
 
 `npm test` startet Chromium, lädt das **gebaute** Bundle in einen iFrame eines
-Mock-Hosts ([`test/mock-host.mjs`](test/mock-host.mjs)) und prüft 28 Punkte:
+Mock-Hosts ([`test/mock-host.mjs`](test/mock-host.mjs)) und prüft 30 Punkte:
 Handshake, Theme-Übernahme, schema-getriebener Formularaufbau, Rendering — und
 vor allem die exakte Gestalt der Argumente, die die View verlässt (`limit` als
-reine Ziffernfolge, `dimensions` nie leer, zwei Zeiträume beim Vergleich, alle
-Schema-Parameter mitgesendet, weil der `mcpTrigger` jeden als `required`
-deklariert).
+echte Zahl, `date_ranges`-Elemente mit `start_date`/`end_date`, `dimensions`
+nie leer, zwei Zeiträume beim Vergleich, unbenutzte optionale Parameter
+weggelassen statt leer mitgesendet).
 
-Der Mock-Host antwortet mit echten Antwortformen aus den analysierten
-Executions, nicht mit erfundenen.
+Der Mock-Host antwortet mit den Formen, die der echte Server tatsächlich
+sendet (siehe „Wire-Format" oben) — verifiziert über echtes stdio gegen einen
+echten Server-Subprozess, nicht aus den analysierten n8n-Executions
+übernommen.
 
 `npm test -- --screenshot` legt zusätzlich `test/screenshot.png` ab.
 

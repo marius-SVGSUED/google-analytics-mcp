@@ -15,37 +15,29 @@ import { LIMITS } from './catalog';
 
 export interface ReportHeader {
   name: string;
-  type?: string;
+  /** Only `MetricHeader` carries this; proto-plus renames the reserved word `type`. */
+  type_?: string;
 }
 
 export interface ReportRow {
-  dimensionValues?: { value?: string }[];
-  metricValues?: { value?: string }[];
+  dimension_values?: { value?: string }[];
+  metric_values?: { value?: string }[];
 }
 
+/**
+ * Shape of `run_report`'s successful result, taken as-is: the server hands
+ * back `proto_to_dict(response)` on the `RunReportResponse` proto with
+ * `preserving_proto_field_name=True` (`analytics_mcp/tools/utils.py`), so
+ * every key is the protobuf's own snake_case name — never the camelCase the
+ * GA4 Data API's REST/JSON representation would use.
+ */
 export interface Report {
-  dimensionHeaders?: ReportHeader[];
-  metricHeaders?: ReportHeader[];
+  dimension_headers?: ReportHeader[];
+  metric_headers?: ReportHeader[];
   rows?: ReportRow[];
-  rowCount?: number;
+  row_count?: number;
   totals?: ReportRow[];
-  metadata?: { currencyCode?: string; timeZone?: string };
-}
-
-/** The server's envelope: `{ ok, tool, applied_filters, report }` or an error. */
-export interface ToolEnvelope {
-  ok?: boolean;
-  tool?: string;
-  report?: Report;
-  applied_filters?: Record<string, unknown>;
-  errors?: {
-    error?: string;
-    parameter?: string;
-    received?: unknown;
-    allowed?: unknown;
-    hint?: string;
-  }[];
-  [key: string]: unknown;
+  metadata?: { currency_code?: string; time_zone?: string };
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -67,7 +59,7 @@ function svgEl(tag: string, attrs: Record<string, string> = {}): SVGElement {
 
 /**
  * Every value in a GA4 response is a string, including integers and floats —
- * `metricHeaders[].type` says how to read it. Formatting follows that type.
+ * `metric_headers[].type_` says how to read it. Formatting follows that type.
  */
 function formatMetric(raw: string | undefined, type: string | undefined, currency?: string): string {
   if (raw === undefined || raw === '') return '–';
@@ -111,14 +103,14 @@ function formatCell(
       return `${(n * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
     }
   }
-  return formatMetric(raw, header?.type, currency);
+  return formatMetric(raw, header?.type_, currency);
 }
 
 export function renderReportTable(report: Report): HTMLElement {
-  const dimHeaders = report.dimensionHeaders ?? [];
-  const metHeaders = report.metricHeaders ?? [];
+  const dimHeaders = report.dimension_headers ?? [];
+  const metHeaders = report.metric_headers ?? [];
   const rows = report.rows ?? [];
-  const currency = report.metadata?.currencyCode;
+  const currency = report.metadata?.currency_code;
 
   if (rows.length === 0) {
     return el('p', { class: 'note' }, 'Keine Zeilen im gewählten Zeitraum.');
@@ -136,11 +128,11 @@ export function renderReportTable(report: Report): HTMLElement {
   for (const row of rows) {
     const tr = el('tr');
     for (let i = 0; i < dimHeaders.length; i++) {
-      tr.append(el('td', {}, row.dimensionValues?.[i]?.value ?? '–'));
+      tr.append(el('td', {}, row.dimension_values?.[i]?.value ?? '–'));
     }
     for (let i = 0; i < metHeaders.length; i++) {
       tr.append(
-        el('td', { class: 'num' }, formatCell(row.metricValues?.[i]?.value, metHeaders[i], currency)),
+        el('td', { class: 'num' }, formatCell(row.metric_values?.[i]?.value, metHeaders[i], currency)),
       );
     }
     tbody.append(tr);
@@ -158,14 +150,14 @@ export function renderReportTable(report: Report): HTMLElement {
  */
 export function renderChart(report: Report): HTMLElement | null {
   const rows = report.rows ?? [];
-  const metHeaders = report.metricHeaders ?? [];
-  const dimHeaders = report.dimensionHeaders ?? [];
+  const metHeaders = report.metric_headers ?? [];
+  const dimHeaders = report.dimension_headers ?? [];
   const firstMetric = metHeaders[0];
   if (rows.length === 0 || !firstMetric || dimHeaders.length === 0) return null;
 
   const data = rows.slice(0, 12).map((row) => ({
-    label: row.dimensionValues?.[0]?.value ?? '–',
-    value: Number(row.metricValues?.[0]?.value ?? '0'),
+    label: row.dimension_values?.[0]?.value ?? '–',
+    value: Number(row.metric_values?.[0]?.value ?? '0'),
   }));
   const max = Math.max(...data.map((d) => d.value), 0);
   if (!Number.isFinite(max) || max <= 0) return null;
@@ -221,27 +213,9 @@ export function renderChart(report: Report): HTMLElement | null {
   return wrap;
 }
 
-/** The server's structured rejection, rendered as-is rather than paraphrased. */
-export function renderServerErrors(envelope: ToolEnvelope): HTMLElement {
-  const box = el('div', { class: 'note error' });
-  const errors = envelope.errors ?? [];
-  if (errors.length === 0) {
-    box.append(el('strong', {}, 'Der Server hat die Abfrage abgelehnt.'));
-    return box;
-  }
-  for (const e of errors) {
-    const line = el('div');
-    line.append(el('strong', {}, `${e.parameter ?? e.error ?? 'Fehler'}: `));
-    if (e.hint) line.append(e.hint);
-    else if (e.allowed !== undefined) line.append(`erlaubt: ${String(e.allowed)}`);
-    box.append(line);
-  }
-  return box;
-}
-
 /** Row-count context, including the `limit`/`offset` paging the API leaves to us. */
 export function renderRowCountNote(report: Report, limit: number | null): HTMLElement | null {
-  const total = report.rowCount;
+  const total = report.row_count;
   const shown = report.rows?.length ?? 0;
   if (typeof total !== 'number' || total <= shown) return null;
 
