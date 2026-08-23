@@ -56,3 +56,5 @@ build-backend = "setuptools.build_meta"
 # Compiled UI bundle for the MCP Apps extension. Build output of
 # ga4-client-app/; without it the server simply advertises no UI resource.
 "analytics_mcp.ui.static" = ["*.html"]
+# German vocabulary table backing the ga4_glossary tool.
+"analytics_mcp.tools" = ["*.json"]

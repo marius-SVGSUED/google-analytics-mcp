@@ -55,6 +55,11 @@ from analytics_mcp.tools.reporting.conversions import (
     run_conversions_report,
     _run_conversions_report_description,
 )
+from analytics_mcp.tools.glossary import (
+    ga4_glossary,
+    TOPICS as _GLOSSARY_TOPICS,
+)
+from analytics_mcp.tools.keywords_de import keyword_line
 from analytics_mcp.ui import (
     QUERY_BUILDER_URI,
     UI_MIME_TYPE,
@@ -90,6 +95,7 @@ tools = [
     run_realtime_report_with_description,
     run_funnel_report_with_description,
     run_conversions_report_with_description,
+    FunctionTool(ga4_glossary),
 ]
 
 tool_map = {t.name: t for t in tools}
@@ -159,6 +165,21 @@ for tool in mcp_tools:
             "metrics",
             "conversion_spec",
         ]
+    elif tool.name == "ga4_glossary":
+        # A real enum, so an invalid topic is rejected at the protocol edge
+        # rather than round-tripping through the tool.
+        tool.inputSchema["required"] = ["topic"]
+        topic_schema = tool.inputSchema.get("properties", {}).get("topic")
+        if isinstance(topic_schema, dict):
+            topic_schema["enum"] = list(_GLOSSARY_TOPICS)
+
+    # German selection keywords. Appended here rather than edited into the
+    # docstrings under analytics_mcp/tools/**, which are upstream files: this
+    # keeps the fork free of merge conflicts on every sync. See
+    # analytics_mcp/tools/keywords_de.py for the reasoning.
+    suffix = keyword_line(tool.name)
+    if suffix and tool.description:
+        tool.description = tool.description.rstrip() + suffix
 
 
 # Link the reporting tools to the query builder UI (MCP Apps extension). Hosts
