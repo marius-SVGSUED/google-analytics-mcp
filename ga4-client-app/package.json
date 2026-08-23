@@ -1,0 +1,22 @@
+{
+  "name": "ga4-mcp-client-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "MCP Apps (ext-apps) View for the GA4 MCP server — a visual query builder compiled to a single self-contained index.html",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "test": "node test/smoke.mjs",
+    "build:server": "npm run build && node -e \"require('fs').copyFileSync('dist/index.html','../analytics_mcp/ui/static/ga4-query-builder.html')\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "playwright": "^1.62.1",
+    "terser": "^5.36.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vite-plugin-singlefile": "^2.1.0"
+  }
+}

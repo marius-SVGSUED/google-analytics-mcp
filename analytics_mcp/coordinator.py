@@ -24,6 +24,7 @@ import sys
 from json import tool
 from mcp import types as mcp_types  # Use alias to avoid conflict
 from mcp.server.lowlevel import Server
+from mcp.server.lowlevel.helper_types import ReadResourceContents
 
 # ADK Tool Imports
 from google.adk.tools.function_tool import FunctionTool
@@ -54,6 +55,19 @@ from analytics_mcp.tools.reporting.conversions import (
     run_conversions_report,
     _run_conversions_report_description,
 )
+from analytics_mcp.tools.glossary import (
+    ga4_glossary,
+    TOPICS as _GLOSSARY_TOPICS,
+)
+from analytics_mcp.tools.keywords_de import keyword_line
+from analytics_mcp.ui import (
+    QUERY_BUILDER_URI,
+    UI_MIME_TYPE,
+    UiResourceUnavailableError,
+    query_builder_resource,
+    read_query_builder_html,
+    tool_ui_meta,
+)
 
 run_report_with_description = FunctionTool(run_report)
 run_report_with_description.description = _run_report_description()
@@ -81,6 +95,7 @@ tools = [
     run_realtime_report_with_description,
     run_funnel_report_with_description,
     run_conversions_report_with_description,
+    FunctionTool(ga4_glossary),
 ]
 
 tool_map = {t.name: t for t in tools}
@@ -150,11 +165,64 @@ for tool in mcp_tools:
             "metrics",
             "conversion_spec",
         ]
+    elif tool.name == "ga4_glossary":
+        # A real enum, so an invalid topic is rejected at the protocol edge
+        # rather than round-tripping through the tool.
+        tool.inputSchema["required"] = ["topic"]
+        topic_schema = tool.inputSchema.get("properties", {}).get("topic")
+        if isinstance(topic_schema, dict):
+            topic_schema["enum"] = list(_GLOSSARY_TOPICS)
+
+    # German selection keywords. Appended here rather than edited into the
+    # docstrings under analytics_mcp/tools/**, which are upstream files: this
+    # keeps the fork free of merge conflicts on every sync. See
+    # analytics_mcp/tools/keywords_de.py for the reasoning.
+    suffix = keyword_line(tool.name)
+    if suffix and tool.description:
+        tool.description = tool.description.rstrip() + suffix
+
+
+# Link the reporting tools to the query builder UI (MCP Apps extension). Hosts
+# without the extension ignore `_meta` and behave exactly as before, so this is
+# additive: nothing about the text-only path changes.
+_UI_LINKED_TOOLS = frozenset({"run_report"})
+
+for tool in mcp_tools:
+    if tool.name in _UI_LINKED_TOOLS:
+        tool.meta = tool_ui_meta()
 
 
 @app.list_tools()
 async def list_tools() -> list[mcp_types.Tool]:
     return mcp_tools
+
+
+@app.list_resources()
+async def list_resources() -> list[mcp_types.Resource]:
+    """Advertises the query builder, but only if it was actually bundled.
+
+    Listing a resource that `resources/read` cannot then serve would leave a
+    host showing an empty panel with no explanation, so an installation without
+    the compiled asset advertises nothing at all.
+    """
+    try:
+        read_query_builder_html()
+    except UiResourceUnavailableError as exc:
+        print(f"MCP Server: UI resource unavailable: {exc}", file=sys.stderr)
+        return []
+    return [query_builder_resource()]
+
+
+@app.read_resource()
+async def read_resource(uri) -> list[ReadResourceContents]:
+    if str(uri) != QUERY_BUILDER_URI:
+        raise ValueError(f"Unknown resource: {uri}")
+    return [
+        ReadResourceContents(
+            content=read_query_builder_html(),
+            mime_type=UI_MIME_TYPE,
+        )
+    ]
 
 
 @app.call_tool()

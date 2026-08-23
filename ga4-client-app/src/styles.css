@@ -1,0 +1,266 @@
+/*
+ * Every colour and font here is a host design token with a local fallback. When
+ * the host sends its palette, theme.ts writes those tokens onto :root and this
+ * sheet picks them up; when it sends nothing, the fallbacks below carry the UI.
+ *
+ * The variable names are the ones the MCP Apps spec defines
+ * (--color-background-primary, --color-text-primary, --font-sans, …) — not an
+ * invented --mcp-* namespace, which no host sets.
+ */
+
+:root {
+  --color-background-primary: #ffffff;
+  --color-background-secondary: #f6f7f9;
+  --color-background-tertiary: #eceef2;
+  --color-background-ghost: rgba(0, 0, 0, 0.04);
+  --color-background-danger: #fdecec;
+  --color-background-warning: #fff6e5;
+
+  --color-text-primary: #14171a;
+  --color-text-secondary: #5b6470;
+  --color-text-tertiary: #8b95a1;
+  --color-text-inverse: #ffffff;
+  --color-text-danger: #b3261e;
+  --color-text-warning: #8a5a00;
+
+  --color-border-primary: #d9dde3;
+  --color-border-secondary: #eceef2;
+  --color-border-danger: #e5a3a0;
+
+  --color-ring-primary: #3b6cf6;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --border-radius-sm: 4px;
+  --border-radius-md: 8px;
+  --border-radius-lg: 12px;
+
+  /* Chart colours: derived locally, since hosts expose no series palette. */
+  --series-1: #3b6cf6;
+  --series-2: #8b95a1;
+}
+
+:root[data-theme="dark"] {
+  --color-background-primary: #16181c;
+  --color-background-secondary: #1e2126;
+  --color-background-tertiary: #272b32;
+  --color-background-ghost: rgba(255, 255, 255, 0.06);
+  --color-background-danger: #3a1f1e;
+  --color-background-warning: #3a2e13;
+
+  --color-text-primary: #f2f4f7;
+  --color-text-secondary: #a8b1bd;
+  --color-text-tertiary: #79828f;
+  --color-text-inverse: #16181c;
+  --color-text-danger: #f2b8b5;
+  --color-text-warning: #f0c674;
+
+  --color-border-primary: #333941;
+  --color-border-secondary: #272b32;
+  --color-border-danger: #7a3b38;
+
+  --color-ring-primary: #7aa2ff;
+  --series-1: #7aa2ff;
+  --series-2: #79828f;
+}
+
+/* Hosts that send no explicit theme still get a sensible dark mode. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-background-primary: #16181c;
+    --color-background-secondary: #1e2126;
+    --color-background-tertiary: #272b32;
+    --color-background-ghost: rgba(255, 255, 255, 0.06);
+    --color-background-danger: #3a1f1e;
+    --color-background-warning: #3a2e13;
+
+    --color-text-primary: #f2f4f7;
+    --color-text-secondary: #a8b1bd;
+    --color-text-tertiary: #79828f;
+    --color-text-inverse: #16181c;
+    --color-text-danger: #f2b8b5;
+    --color-text-warning: #f0c674;
+
+    --color-border-primary: #333941;
+    --color-border-secondary: #272b32;
+    --color-border-danger: #7a3b38;
+
+    --color-ring-primary: #7aa2ff;
+    --series-1: #7aa2ff;
+    --series-2: #79828f;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 16px;
+  background: var(--color-background-primary);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1 { font-size: 16px; font-weight: var(--font-weight-semibold); margin: 0; }
+h2 {
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+  margin: 0 0 8px;
+}
+
+header { margin-bottom: 16px; }
+header p { margin: 2px 0 0; font-size: 12px; color: var(--color-text-tertiary); }
+
+section {
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md);
+  padding: 12px;
+  margin-bottom: 12px;
+  background: var(--color-background-secondary);
+}
+
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field label { font-size: 12px; color: var(--color-text-secondary); }
+.grow { flex: 1 1 180px; }
+
+select, input[type="text"], input[type="date"], input[type="number"], textarea {
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-text-primary);
+  background: var(--color-background-primary);
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--border-radius-sm);
+  padding: 6px 8px;
+  min-width: 0;
+  width: 100%;
+}
+textarea { font-family: var(--font-mono); font-size: 12px; resize: vertical; min-height: 60px; }
+
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--color-ring-primary);
+  outline-offset: 1px;
+}
+
+/* Chips: the metric and dimension pickers. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: var(--border-radius-lg);
+  border: 1px solid var(--color-border-primary);
+  background: var(--color-background-primary);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+.chip[aria-pressed="true"] {
+  background: var(--color-ring-primary);
+  border-color: var(--color-ring-primary);
+  color: var(--color-text-inverse);
+  font-weight: var(--font-weight-medium);
+}
+.chip .uses { opacity: 0.65; font-variant-numeric: tabular-nums; }
+.chip:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.checkbox { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+
+button.primary {
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  padding: 7px 16px;
+  border-radius: var(--border-radius-sm);
+  border: 1px solid var(--color-ring-primary);
+  background: var(--color-ring-primary);
+  color: var(--color-text-inverse);
+  cursor: pointer;
+}
+button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+button.ghost {
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: var(--border-radius-sm);
+  border: 1px solid var(--color-border-primary);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.note {
+  font-size: 12px;
+  padding: 8px 10px;
+  border-radius: var(--border-radius-sm);
+  border: 1px solid var(--color-border-primary);
+  background: var(--color-background-ghost);
+  color: var(--color-text-secondary);
+}
+.note.warn {
+  background: var(--color-background-warning);
+  border-color: var(--color-background-warning);
+  color: var(--color-text-warning);
+}
+.note.error {
+  background: var(--color-background-danger);
+  border-color: var(--color-border-danger);
+  color: var(--color-text-danger);
+}
+
+/* Wide content scrolls inside its own box; the page itself never does. */
+.scroll-x { overflow-x: auto; max-width: 100%; }
+
+table { border-collapse: collapse; font-size: 13px; width: 100%; }
+th, td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--color-border-secondary);
+  white-space: nowrap;
+}
+th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-semibold);
+}
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr:last-child td { border-bottom: none; }
+
+.chart { width: 100%; height: auto; display: block; }
+.chart .bar { fill: var(--series-1); }
+.chart .bar-prev { fill: var(--series-2); }
+.chart .axis { stroke: var(--color-border-primary); stroke-width: 1; }
+.chart text { fill: var(--color-text-secondary); font-size: 10px; font-family: var(--font-sans); }
+
+.muted { color: var(--color-text-tertiary); font-size: 12px; }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+
+.spinner {
+  display: inline-block;
+  width: 12px; height: 12px;
+  border: 2px solid var(--color-border-primary);
+  border-top-color: var(--color-ring-primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}

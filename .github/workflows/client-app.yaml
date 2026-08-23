@@ -1,0 +1,56 @@
+# Builds and tests the MCP Apps view in ga4-client-app/.
+#
+# Deliberately a separate file rather than another job in presubmit.yaml:
+# presubmit.yaml comes from upstream googleanalytics/google-analytics-mcp, and
+# keeping this fork's additions out of it avoids a merge conflict on every sync.
+permissions:
+  contents: read
+name: Client App
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'ga4-client-app/**'
+      - '.github/workflows/client-app.yaml'
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ga4-client-app
+    steps:
+    # Node comes preinstalled on the runner, so there is no setup-node step to
+    # pin. The checkout SHA is the same one presubmit.yaml already uses.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+
+    - name: Report toolchain
+      run: node --version && npm --version
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Typecheck
+      run: npm run typecheck
+
+    - name: Build the single-file bundle
+      run: npm run build
+
+    - name: Verify the bundle is self-contained
+      # A host renders this under a CSP that blocks every outbound request, so
+      # any external reference would render a broken page.
+      run: |
+        if grep -qE '(src|href)="https?://' dist/index.html; then
+          echo "Bundle references an external resource:"
+          grep -oE '(src|href)="https?://[^"]*"' dist/index.html
+          exit 1
+        fi
+        echo "No external references."
+
+    - name: Install Chromium for the smoke test
+      run: npx playwright install --with-deps chromium
+
+    - name: Smoke test against a mock MCP host
+      run: npm test

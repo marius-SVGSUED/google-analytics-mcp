@@ -1,0 +1,48 @@
+{
+  "_comment": "Deutsch -> GA4-Feldnamen. Reihenfolge = reale Nutzungshaeufigkeit aus docs/n8n/execution-analysis.md. Nicht von Hand sortieren.",
+  "metriken": [
+    {"field": "totalUsers", "de": ["Nutzer", "Besucher", "Unique Users", "eindeutige Nutzer", "Anwender"], "hinweis": "Nutzerzahlen sind nicht additiv: die Summe ueber Tage ist groesser als der Wert fuer den Gesamtzeitraum."},
+    {"field": "sessions", "de": ["Sitzungen", "Besuche", "Visits"]},
+    {"field": "screenPageViews", "de": ["Seitenaufrufe", "Page Views", "Aufrufe", "Klicks auf Seiten"]},
+    {"field": "averageSessionDuration", "de": ["durchschnittliche Sitzungsdauer", "Verweildauer", "Sitzungsdauer", "Aufenthaltsdauer"], "hinweis": "Wert in Sekunden (TYPE_SECONDS)."},
+    {"field": "engagementRate", "de": ["Interaktionsrate", "Engagement-Rate", "Engagementrate"], "hinweis": "Anteil 0..1, nicht Prozent."},
+    {"field": "newUsers", "de": ["neue Nutzer", "Neukunden", "Erstbesucher", "Neubesucher"]},
+    {"field": "bounceRate", "de": ["Absprungrate", "Bounce Rate", "Abspruenge"], "hinweis": "Anteil 0..1, nicht Prozent."},
+    {"field": "engagedSessions", "de": ["aktive Sitzungen", "interagierte Sitzungen", "Engaged Sessions"]},
+    {"field": "conversions", "de": ["Conversions", "Abschluesse", "Zielerreichungen", "Umwandlungen"], "hinweis": "Liefert 0, wenn die Property keine passenden Conversion-Actions definiert hat. Vorher get_custom_dimensions_and_metrics pruefen."},
+    {"field": "keyEvents", "de": ["Schluesselereignisse", "Key Events", "wichtige Ereignisse"], "hinweis": "Wie conversions: ohne definierte Key-Events konstant 0."},
+    {"field": "eventCount", "de": ["Ereignisse", "Events", "Anzahl Ereignisse"]},
+    {"field": "totalRevenue", "de": ["Umsatz", "Erloes", "Gesamtumsatz"], "hinweis": "TYPE_CURRENCY; Waehrung steht in report.metadata.currencyCode."},
+    {"field": "activeUsers", "de": ["aktive Nutzer", "gerade online", "derzeit aktiv"], "hinweis": "Die einzige Nutzer-Metrik, die run_realtime_report akzeptiert."}
+  ],
+  "dimensionen": [
+    {"field": "pagePath", "de": ["Seitenpfad", "Seite", "URL-Pfad", "welche Seiten"]},
+    {"field": "date", "de": ["Datum", "Tag", "Zeitverlauf", "pro Tag", "taeglich"], "hinweis": "Werte im Format 20260805, nicht 2026-08-05."},
+    {"field": "sessionDefaultChannelGroup", "de": ["Kanal", "Kanalgruppe", "Traffic-Kanal", "woher kommen die Nutzer"]},
+    {"field": "sessionSource", "de": ["Quelle", "Herkunft", "Referrer", "Zugriffsquelle"]},
+    {"field": "sessionMedium", "de": ["Medium", "Zugriffsart", "Kanalart"]},
+    {"field": "deviceCategory", "de": ["Geraet", "Geraetetyp", "Endgeraet", "mobil oder Desktop"]},
+    {"field": "newVsReturning", "de": ["neu oder wiederkehrend", "Neubesucher gegen Wiederkehrer", "Besuchertyp"]},
+    {"field": "country", "de": ["Land", "Laender", "Herkunftsland"]},
+    {"field": "city", "de": ["Stadt", "Ort", "Staedte"]},
+    {"field": "platform", "de": ["Plattform", "Web oder App"]},
+    {"field": "hostName", "de": ["Hostname", "Domain", "welche Website", "Subdomain"], "hinweis": "Noetig, wenn eine Property mehrere Auftritte buendelt."},
+    {"field": "landingPage", "de": ["Einstiegsseite", "Landingpage", "erste Seite"]},
+    {"field": "yearMonth", "de": ["Monat", "monatlich", "pro Monat"]},
+    {"field": "sessionCampaignName", "de": ["Kampagne", "Kampagnenname", "Werbekampagne"]},
+    {"field": "browser", "de": ["Browser", "Webbrowser"]},
+    {"field": "language", "de": ["Sprache", "Browsersprache"]}
+  ],
+  "zeitraeume": [
+    {"field": "startDate / endDate", "de": ["Zeitraum", "von bis", "Datumsbereich"], "hinweis": "Format YYYY-MM-DD, oder relative Angaben wie 7daysAgo, 30daysAgo, yesterday, today."},
+    {"field": "zwei date_ranges", "de": ["Vorperiode", "Vergleichszeitraum", "im Vergleich zu", "Veraenderung gegenueber"], "hinweis": "Zweiten Eintrag in date_ranges setzen. Maximal 4 Zeitraeume pro Request."},
+    {"field": "dateRange", "de": ["Gesamtwert", "Summe ueber den Zeitraum", "insgesamt", "ohne Aufschluesselung"], "hinweis": "Als Konstant-Dimension nutzen, wenn nur Gesamtwerte gebraucht werden. Eine leere dimensions-Liste wird abgelehnt."}
+  ],
+  "fallstricke": [
+    {"falsch": "pageViews", "richtig": "screenPageViews", "hinweis": "pageViews existiert in GA4 nicht. Haeufigster Fehlgriff."},
+    {"falsch": "users", "richtig": "totalUsers (Reports) bzw. activeUsers (Realtime)", "hinweis": "users existiert in GA4 nicht."},
+    {"falsch": "bounces", "richtig": "bounceRate", "hinweis": "Es gibt nur die Rate, keine absolute Absprungzahl."},
+    {"falsch": "avgSessionDuration", "richtig": "averageSessionDuration", "hinweis": "Nicht abgekuerzt."},
+    {"falsch": "source / medium als eine Dimension", "richtig": "sessionSource und sessionMedium getrennt, oder sessionSourceMedium", "hinweis": "Beides existiert; getrennt ist besser filterbar."}
+  ]
+}

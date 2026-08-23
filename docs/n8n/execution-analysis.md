@@ -330,6 +330,35 @@ Was die Executions für die geplante ext-apps-UI belegen:
 
 ---
 
+## 8b. Deutsche Stichworte — und was die Daten dazu *nicht* hergeben
+
+Die Anwender prompten auf Deutsch. Naheliegend wäre, wie in der n8n-Portierung
+deutsche Stichworte in die Tool-Beschreibungen zu geben. Was die 201 Aufrufe dazu
+sagen, ist allerdings unbequem:
+
+- **Kein einziges Fehlrouting.** In keinem Aufruf wurde ein falsches Tool gewählt.
+- **Kein Tool wurde übersehen.** Die drei nie genutzten Report-Tools haben mit
+  7–13 kB die *größten* Beschreibungen — sie wurden nicht verfehlt, sondern nicht
+  gebraucht. Alle fünf Admin-Tools mit ihren knappen 80–450 Zeichen wurden erreicht.
+
+Die Maßnahme wurde trotzdem umgesetzt, aber aus einem anderen Grund als in n8n:
+Dort steuert der **Agent-Core-Prompt** die Sprache. Diesen Hebel gibt es hier nicht
+— Claude Desktop und Claude Code kennen keinen von uns kontrollierten
+System-Prompt. Die Tool-Beschreibung ist in diesem Fork der einzige Ort, an dem
+deutschsprachige Anwender überhaupt abgeholt werden können.
+
+Aufgeteilt nach Kosten, entlang der Regel aus Abweichung C2:
+
+| Zweck | Ort | Aufschlag |
+|---|---|---|
+| Werkzeugwahl | Stichwortzeile je Tool in `coordinator.py` | +1.634 Zeichen (**+3,5 %**) |
+| Feld-Mapping | abrufbares Tool `ga4_glossary` | 0 bei `tools/list`, nur bei Nutzung |
+
+**Prüfbar in einigen Wochen:** Werden `run_funnel_report` und
+`run_realtime_report` danach häufiger erreicht, war es wirksam. Bleiben sie bei
+null, waren sie tatsächlich nur nicht gebraucht — dann kann die Stichwortzeile
+ersatzlos zurück.
+
 ## 9. Rohdaten
 
 [`run-report-executions.jsonl`](run-report-executions.jsonl) enthält eine Zeile je
