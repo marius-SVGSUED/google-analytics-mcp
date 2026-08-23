@@ -118,3 +118,32 @@ def create_data_api_alpha_client() -> data_v1alpha.AlphaAnalyticsDataClient:
         return data_v1alpha.AlphaAnalyticsDataClient(
             client_info=_CLIENT_INFO, credentials=_get_credentials()
         )
+
+
+def preflight_credentials() -> tuple[bool, str]:
+    """Resolves ADC once, eagerly, and reports the outcome.
+
+    Credential resolution is otherwise lazy: it happens inside the first tool
+    call, where a failure surfaces as an error string inside a chat transcript
+    rather than as anything a deployment would notice. Section 5 of
+    `docs/n8n/blockbrain.md` records what happens next -- a model reinterpreting
+    an opaque tool error as a connection or authorization problem. Calling this
+    at startup turns a misconfigured container into a log line instead.
+
+    Two side benefits: it warms the credential cache so the first real tool call
+    does not pay for the round trip, and it does so while the process is still
+    single-threaded, which is the only safe moment for the global
+    `subprocess.Popen` patch in `prevent_stdio_inheritance`.
+
+    Returns:
+        A tuple of (succeeded, human-readable detail). Never raises: the caller
+        decides whether missing credentials are fatal, and for a server whose
+        `tools/list` works without them, they are not.
+    """
+    with _client_lock:
+        try:
+            credentials = _get_credentials()
+        except Exception as exc:
+            return False, f"{type(exc).__name__}: {exc}"
+    email = getattr(credentials, "service_account_email", None)
+    return True, type(credentials).__name__ + (f" ({email})" if email else "")

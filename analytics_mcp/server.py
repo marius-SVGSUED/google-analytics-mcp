@@ -14,40 +14,27 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Entry point for the Google Analytics MCP server."""
+"""Entry point for the Google Analytics MCP server (stdio transport).
 
-import asyncio
+This is the transport for running the server as a local subprocess, which is how
+every desktop MCP host launches it. For a hosted, network-reachable deployment
+see ``analytics_mcp/http_server.py`` and ``docs/remote/README.md``.
+"""
+
 import sys
+
 import analytics_mcp.coordinator as coordinator
-from mcp.server.lowlevel import NotificationOptions
-from mcp.server.models import InitializationOptions
-import mcp.server.stdio
-import mcp.server
-import traceback
 
 
-async def run_server_async():
-    """Runs the MCP server over standard I/O."""
-    print("Starting MCP Stdio Server:", coordinator.app.name, file=sys.stderr)
-    async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
-        await coordinator.app.run(
-            read_stream,
-            write_stream,
-            InitializationOptions(
-                server_name=coordinator.app.name,  # Use the server name defined above
-                server_version="1.0.0",
-                capabilities=coordinator.app.get_capabilities(
-                    # Define server capabilities - consult MCP docs for options
-                    notification_options=NotificationOptions(),
-                    experimental_capabilities={},
-                ),
-            ),
-        )
+def run_server() -> None:
+    """Runs the MCP server over standard I/O.
 
-
-def run_server():
-    """Synchronous wrapper to run the async MCP server."""
-    asyncio.run(run_server_async())
+    Kept as a zero-argument callable because two published console scripts point
+    at it (``analytics-mcp`` and the legacy ``google-analytics-mcp``), and
+    existing hosts invoke them directly.
+    """
+    print("Starting MCP Stdio Server:", coordinator.mcp.name, file=sys.stderr)
+    coordinator.mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":

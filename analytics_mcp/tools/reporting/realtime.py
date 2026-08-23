@@ -17,6 +17,12 @@
 import asyncio
 from typing import Any, Dict, List
 
+from analytics_mcp.tools.optional_types import (
+    OptionalInt,
+    OptionalObject,
+    OptionalObjectList,
+    OptionalStr,
+)
 from analytics_mcp.tools.utils import (
     construct_property_rn,
     proto_to_dict,
@@ -81,11 +87,11 @@ async def run_realtime_report(
     property_id: int | str,
     dimensions: List[str],
     metrics: List[str],
-    dimension_filter: Dict[str, Any] = None,
-    metric_filter: Dict[str, Any] = None,
-    order_bys: List[Dict[str, Any]] = None,
-    limit: int = None,
-    offset: int = None,
+    dimension_filter: OptionalObject = None,
+    metric_filter: OptionalObject = None,
+    order_bys: OptionalObjectList = None,
+    limit: OptionalInt = None,
+    offset: OptionalInt = None,
     return_property_quota: bool = False,
 ) -> Dict[str, Any]:
     """Runs a Google Analytics Data API realtime report.

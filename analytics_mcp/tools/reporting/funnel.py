@@ -21,6 +21,12 @@ from analytics_mcp.tools.reporting.metadata import (
     get_date_ranges_hints,
     get_funnel_steps_hints,
 )
+from analytics_mcp.tools.optional_types import (
+    OptionalInt,
+    OptionalObject,
+    OptionalObjectList,
+    OptionalStr,
+)
 from analytics_mcp.tools.utils import (
     construct_property_rn,
     proto_to_dict,
@@ -85,10 +91,10 @@ def _run_funnel_report_description() -> str:
 async def run_funnel_report(
     property_id: int | str,
     funnel_steps: List[Dict[str, Any]],
-    date_ranges: List[Dict[str, str]] = None,
-    funnel_breakdown: Dict[str, str] = None,
-    funnel_next_action: Dict[str, str] = None,
-    segments: List[Dict[str, Any]] = None,
+    date_ranges: OptionalObjectList = None,
+    funnel_breakdown: OptionalObject = None,
+    funnel_next_action: OptionalObject = None,
+    segments: OptionalObjectList = None,
     return_property_quota: bool = False,
 ) -> Dict[str, Any]:
     """Run a Google Analytics Data API funnel report.

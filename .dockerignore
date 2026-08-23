@@ -1,0 +1,25 @@
+.git
+.gitignore
+.github
+.agents
+.venv
+venv
+docs
+tests
+noxfile.py
+skills-lock.json
+CONTRIBUTING.md
+CODEOWNERS
+Dockerfile
+.dockerignore
+docker-compose.yml
+# Sources of the UI bundle. The *built* artefact under
+# analytics_mcp/ui/static/ must reach the image and is deliberately not ignored.
+ga4-client-app
+**/__pycache__
+**/*.py[cod]
+*.egg-info
+.nox
+.coverage
+coverage.xml
+.DS_Store

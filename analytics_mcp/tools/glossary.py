@@ -32,20 +32,26 @@ first.
 
 import json
 from importlib import resources
-from typing import Any, Dict, Final, List
+from typing import Any, Dict, Final, List, Literal, get_args
 
 _DATA_PACKAGE: Final[str] = "analytics_mcp.tools"
 _DATA_FILE: Final[str] = "glossary_de.json"
 
-#: Valid `topic` values. Mirrored into the tool's inputSchema as a JSON Schema
-#: enum by `coordinator.py`, so an invalid topic is rejected before it gets here.
-TOPICS: Final[tuple[str, ...]] = (
+#: Valid `topic` values, as a type. Declaring them here rather than patching an
+#: enum onto the generated schema means the JSON Schema `enum` and the runtime
+#: validation come from the same line, and an invalid topic is rejected at the
+#: protocol edge before this module sees it.
+GlossaryTopic = Literal[
     "metriken",
     "dimensionen",
     "zeitraeume",
     "fallstricke",
     "alle",
-)
+]
+
+#: The same values as a tuple, for error messages and tests. Derived from the
+#: type so the two can never drift apart.
+TOPICS: Final[tuple[str, ...]] = get_args(GlossaryTopic)
 
 
 def _load() -> Dict[str, Any]:
@@ -58,7 +64,7 @@ def _load() -> Dict[str, Any]:
     return {k: v for k, v in data.items() if not k.startswith("_")}
 
 
-async def ga4_glossary(topic: str) -> Dict[str, Any]:
+async def ga4_glossary(topic: GlossaryTopic) -> Dict[str, Any]:
     """Translates German analytics vocabulary into GA4 API field names.
 
     Use this before building a report when a request is phrased in German and the
