@@ -24,6 +24,7 @@ import sys
 from json import tool
 from mcp import types as mcp_types  # Use alias to avoid conflict
 from mcp.server.lowlevel import Server
+from mcp.server.lowlevel.helper_types import ReadResourceContents
 
 # ADK Tool Imports
 from google.adk.tools.function_tool import FunctionTool
@@ -53,6 +54,14 @@ from analytics_mcp.tools.reporting.funnel import (
 from analytics_mcp.tools.reporting.conversions import (
     run_conversions_report,
     _run_conversions_report_description,
+)
+from analytics_mcp.ui import (
+    QUERY_BUILDER_URI,
+    UI_MIME_TYPE,
+    UiResourceUnavailableError,
+    query_builder_resource,
+    read_query_builder_html,
+    tool_ui_meta,
 )
 
 run_report_with_description = FunctionTool(run_report)
@@ -152,9 +161,47 @@ for tool in mcp_tools:
         ]
 
 
+# Link the reporting tools to the query builder UI (MCP Apps extension). Hosts
+# without the extension ignore `_meta` and behave exactly as before, so this is
+# additive: nothing about the text-only path changes.
+_UI_LINKED_TOOLS = frozenset({"run_report"})
+
+for tool in mcp_tools:
+    if tool.name in _UI_LINKED_TOOLS:
+        tool.meta = tool_ui_meta()
+
+
 @app.list_tools()
 async def list_tools() -> list[mcp_types.Tool]:
     return mcp_tools
+
+
+@app.list_resources()
+async def list_resources() -> list[mcp_types.Resource]:
+    """Advertises the query builder, but only if it was actually bundled.
+
+    Listing a resource that `resources/read` cannot then serve would leave a
+    host showing an empty panel with no explanation, so an installation without
+    the compiled asset advertises nothing at all.
+    """
+    try:
+        read_query_builder_html()
+    except UiResourceUnavailableError as exc:
+        print(f"MCP Server: UI resource unavailable: {exc}", file=sys.stderr)
+        return []
+    return [query_builder_resource()]
+
+
+@app.read_resource()
+async def read_resource(uri) -> list[ReadResourceContents]:
+    if str(uri) != QUERY_BUILDER_URI:
+        raise ValueError(f"Unknown resource: {uri}")
+    return [
+        ReadResourceContents(
+            content=read_query_builder_html(),
+            mime_type=UI_MIME_TYPE,
+        )
+    ]
 
 
 @app.call_tool()

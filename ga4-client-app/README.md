@@ -10,9 +10,10 @@ Auswertung aller 201 Tool-Aufrufe des laufenden Servers.
 
 ```sh
 npm install
-npm run build      # tsc --noEmit && vite build  →  dist/index.html
-npm test           # Smoke-Test in Chromium gegen einen Mock-Host
-npm run dev        # Vorschaumodus ohne Host
+npm run build         # tsc --noEmit && vite build  →  dist/index.html
+npm run build:server  # baut und legt das Bundle im Python-Paket ab
+npm test              # Smoke-Test in Chromium gegen einen Mock-Host
+npm run dev           # Vorschaumodus ohne Host
 ```
 
 Aktueller Build: **29 kB** (gzip 10,3 kB), keine externe Referenz außer dem
@@ -159,15 +160,38 @@ Executions, nicht mit erfundenen.
 
 ## Einbindung als `ui://`-Ressource
 
-Der MCP-Server liest die gebaute Datei ein und deklariert sie als App-Ressource,
-üblicherweise unter `ui://ga4-query-builder/index.html`, verknüpft mit dem Tool
-`run_report`. Der Host holt sie beim Verbindungsaufbau ab und rendert sie im
-sandboxed iFrame.
+Der Server veröffentlicht das Bundle unter
+**`ui://ga4-query-builder/index.html`** mit dem MIME-Typ
+`text/html;profile=mcp-app` — dem einzigen, den die Spezifikation dafür zulässt.
+Das Tool `run_report` verweist per `_meta.ui.resourceUri` darauf. Hosts mit der
+Extension holen die Datei ab und rendern sie; Hosts ohne sie ignorieren `_meta`
+und verhalten sich exakt wie vorher. Die Erweiterung ist rein additiv.
+
+Implementiert in [`analytics_mcp/ui/`](../analytics_mcp/ui/__init__.py),
+registriert in [`analytics_mcp/coordinator.py`](../analytics_mcp/coordinator.py).
+
+Der CSP-Block der Ressource ist bewusst leer (`connectDomains: []`,
+`resourceDomains: []`): Das Bundle inlined alles, was es braucht, also gibt es
+keinen Grund, ihm Netzwerkreichweite einzuräumen. Alles, was es von Google
+Analytics will, läuft als `tools/call` über den Host — dort, wo die Credential
+liegt.
+
+### Bundle aktualisieren
+
+```sh
+npm --prefix ga4-client-app run build:server
+```
+
+Baut und kopiert nach `analytics_mcp/ui/static/ga4-query-builder.html`. Diese
+Datei ist Build-Artefakt und wird mitversioniert, damit ein `pip install` des
+Pakets die UI enthält, ohne dass eine Node-Toolchain nötig wäre —
+`[tool.setuptools.package-data]` nimmt sie ins Wheel auf.
+
+Fehlt sie in einer Installation, meldet der Server das auf stderr und
+**inseriert die Ressource gar nicht erst**, statt eine zu listen, die
+`resources/read` anschließend nicht liefern kann.
 
 **Dieser Fork ist ein Python-Server** (`analytics_mcp/`, Entry
 `analytics_mcp/server.py`, stdio) — Vite und TypeScript betreffen ausschließlich
 dieses UI-Bundle, nicht den Server. Die Node-Pfade aus der ursprünglichen Vorlage
 (`node …/dist/index.js`) gelten hier nicht.
-
-Die Server-seitige Registrierung der Ressource ist **noch nicht umgesetzt**; sie
-ist der nächste Schritt.
