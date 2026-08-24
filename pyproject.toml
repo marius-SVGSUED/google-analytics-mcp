@@ -60,6 +60,12 @@ dev = ["black", "nox >=2026.2.9, <2027"]
 requires = ["setuptools>=82.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools.packages.find]
+# Declared explicitly rather than left to flat-layout auto-discovery, which
+# treats every top-level directory as a candidate package and refuses to build
+# once there is more than one. Adding docker/ was enough to break the install.
+include = ["analytics_mcp*"]
+
 [tool.setuptools.package-data]
 # Compiled UI bundle for the MCP Apps extension. Build output of
 # ga4-client-app/; without it the server simply advertises no UI resource.
