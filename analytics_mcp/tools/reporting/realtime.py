@@ -25,6 +25,7 @@ from analytics_mcp.tools.optional_types import (
 )
 from analytics_mcp.tools.utils import (
     construct_property_rn,
+    tool_docstring,
     proto_to_dict,
 )
 from analytics_mcp.tools.client import create_data_api_client
@@ -40,7 +41,7 @@ from google.analytics import data_v1beta
 def _run_realtime_report_description() -> str:
     """Returns the description for the `run_realtime_report` tool."""
     return f"""
-          {run_realtime_report.__doc__}
+          {tool_docstring(run_realtime_report)}
 
           ## Hints for arguments
 
