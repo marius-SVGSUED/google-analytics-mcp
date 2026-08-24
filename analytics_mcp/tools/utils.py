@@ -14,6 +14,7 @@
 
 """Common utilities used by the MCP server."""
 
+import inspect
 from typing import Any, Dict
 
 import proto
@@ -54,3 +55,18 @@ def proto_to_dict(obj: proto.Message) -> Dict[str, Any]:
 def proto_to_json(obj: proto.Message) -> str:
     """Converts a proto message to a JSON string."""
     return type(obj).to_json(obj, indent=None, preserving_proto_field_name=True)
+
+
+def tool_docstring(fn) -> str:
+    """Returns a function's docstring, normalised across Python versions.
+
+    Needed because CPython 3.13 dedents docstrings at compile time while
+    earlier versions hand back the source indentation verbatim. Anything that
+    embeds ``fn.__doc__`` in generated text therefore produces a different
+    string per interpreter -- which for a tool description means the contract a
+    client sees depends on which Python the server happens to run on.
+
+    ``inspect.cleandoc`` is idempotent on already-dedented text, so this yields
+    the same result on every supported version.
+    """
+    return inspect.cleandoc(fn.__doc__ or "")

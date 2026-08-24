@@ -23,8 +23,15 @@ from analytics_mcp.tools.reporting.metadata import (
     get_metric_filter_hints,
     get_order_bys_hints,
 )
+from analytics_mcp.tools.optional_types import (
+    OptionalInt,
+    OptionalObject,
+    OptionalObjectList,
+    OptionalStr,
+)
 from analytics_mcp.tools.utils import (
     construct_property_rn,
+    tool_docstring,
     proto_to_dict,
 )
 from analytics_mcp.tools.client import create_data_api_alpha_client
@@ -34,7 +41,7 @@ from google.analytics import data_v1alpha
 def _run_conversions_report_description() -> str:
     """Returns the description for the `run_conversions_report` tool."""
     return f"""
-          {run_conversions_report.__doc__}
+          {tool_docstring(run_conversions_report)}
 
           ## Hints for arguments
 
@@ -104,12 +111,12 @@ async def run_conversions_report(
     dimensions: List[str],
     metrics: List[str],
     conversion_spec: Dict[str, Any],
-    dimension_filter: Dict[str, Any] = None,
-    metric_filter: Dict[str, Any] = None,
-    order_bys: List[Dict[str, Any]] = None,
-    limit: int = None,
-    offset: int = None,
-    currency_code: str = None,
+    dimension_filter: OptionalObject = None,
+    metric_filter: OptionalObject = None,
+    order_bys: OptionalObjectList = None,
+    limit: OptionalInt = None,
+    offset: OptionalInt = None,
+    currency_code: OptionalStr = None,
     return_property_quota: bool = False,
 ) -> Dict[str, Any]:
     """Runs a Google Analytics Data API conversions report.

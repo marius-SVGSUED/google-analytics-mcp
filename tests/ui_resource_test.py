@@ -29,7 +29,7 @@ from analytics_mcp import coordinator
 from analytics_mcp.ui import (
     QUERY_BUILDER_URI,
     UI_MIME_TYPE,
-    query_builder_resource,
+    query_builder_ui_resource,
     read_query_builder_html,
     tool_ui_meta,
 )
@@ -122,7 +122,7 @@ class UiResourceTest(unittest.IsolatedAsyncioTestCase):
 
     def test_resource_grants_no_network_reach(self):
         """The bundle inlines everything, so it needs no CSP allowances."""
-        meta = query_builder_resource().meta
+        meta = query_builder_ui_resource().meta
         self.assertEqual(meta["ui"]["csp"]["connectDomains"], [])
         self.assertEqual(meta["ui"]["csp"]["resourceDomains"], [])
 

@@ -27,7 +27,8 @@ Security Policy blocks anything the page would try to fetch at runtime.
 from importlib import resources
 from typing import Final
 
-from mcp import types as mcp_types
+from mcp.server.fastmcp.resources import FunctionResource
+from pydantic import AnyUrl
 
 #: Identifier of the extension this module implements.
 EXTENSION_ID: Final[str] = "io.modelcontextprotocol/ui"
@@ -73,16 +74,20 @@ def read_query_builder_html() -> str:
         ) from exc
 
 
-def query_builder_resource() -> mcp_types.Resource:
-    """Returns the `resources/list` entry for the query builder.
+def query_builder_ui_resource() -> FunctionResource:
+    """Returns the registrable resource for the query builder.
+
+    A ``FunctionResource`` so the HTML is read only when a host actually asks
+    for it: ``resources/list`` stays cheap, and a 29 kB bundle is not held in
+    memory for the lifetime of a process that may never serve it.
 
     The `_meta.ui.csp` block is deliberately empty of remote hosts: the bundle
     inlines everything it needs, so it has no reason to be granted any network
     reach. Anything it wants from Google Analytics goes through the host as a
     `tools/call`, where this server's credential does the talking.
     """
-    return mcp_types.Resource(
-        uri=QUERY_BUILDER_URI,
+    return FunctionResource(
+        uri=AnyUrl(QUERY_BUILDER_URI),
         name="ga4_query_builder",
         title="GA4 Visual Query Builder",
         description=(
@@ -90,13 +95,14 @@ def query_builder_resource() -> mcp_types.Resource:
             "property by name, choose metrics and dimensions, set a timeframe "
             "with an optional period comparison, and run the report."
         ),
-        mimeType=UI_MIME_TYPE,
-        _meta={
+        mime_type=UI_MIME_TYPE,
+        meta={
             "ui": {
                 "csp": {"connectDomains": [], "resourceDomains": []},
                 "prefersBorder": True,
             }
         },
+        fn=read_query_builder_html,
     )
 
 

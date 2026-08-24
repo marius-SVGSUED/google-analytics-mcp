@@ -23,8 +23,15 @@ from analytics_mcp.tools.reporting.metadata import (
     get_metric_filter_hints,
     get_order_bys_hints,
 )
+from analytics_mcp.tools.optional_types import (
+    OptionalInt,
+    OptionalObject,
+    OptionalObjectList,
+    OptionalStr,
+)
 from analytics_mcp.tools.utils import (
     construct_property_rn,
+    tool_docstring,
     proto_to_dict,
 )
 from analytics_mcp.tools.client import create_data_api_client
@@ -34,7 +41,7 @@ from google.analytics import data_v1beta
 def _run_report_description() -> str:
     """Returns the description for the `run_report` tool."""
     return f"""
-          {run_report.__doc__}
+          {tool_docstring(run_report)}
 
           ## Hints for arguments
 
@@ -84,12 +91,12 @@ async def run_report(
     date_ranges: List[Dict[str, Any]],
     dimensions: List[str],
     metrics: List[str],
-    dimension_filter: Dict[str, Any] = None,
-    metric_filter: Dict[str, Any] = None,
-    order_bys: List[Dict[str, Any]] = None,
-    limit: int = None,
-    offset: int = None,
-    currency_code: str = None,
+    dimension_filter: OptionalObject = None,
+    metric_filter: OptionalObject = None,
+    order_bys: OptionalObjectList = None,
+    limit: OptionalInt = None,
+    offset: OptionalInt = None,
+    currency_code: OptionalStr = None,
     return_property_quota: bool = False,
 ) -> Dict[str, Any]:
     """Runs a Google Analytics Data API report.

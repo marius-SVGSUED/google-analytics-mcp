@@ -165,6 +165,44 @@ Credentials saved to file: [PATH_TO_CREDENTIALS_JSON]
       -- pipx run analytics-mcp
     ```
 
+### Run as a remote server 🌐
+
+The setup above runs the server as a local subprocess over stdio, which means
+every user starts it themselves and it is reachable only from that machine. For
+a shared deployment — one always-on endpoint that a hosted client connects to —
+the same server also speaks **Streamable HTTP**:
+
+```shell
+GA_MCP_BEARER_TOKEN="$(openssl rand -hex 32)" analytics-mcp-http
+```
+
+That serves MCP at `http://0.0.0.0:8080/mcp`, guarded by the bearer token, with
+an unauthenticated `/healthz` for container health checks. A `Dockerfile` is
+included.
+
+The stdio entry points (`analytics-mcp` and `google-analytics-mcp`) are
+unchanged, so everything above keeps working.
+
+Common settings:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GA_MCP_BEARER_TOKEN` | — (**required**) | Expected token, bare, without a `Bearer ` prefix. The server refuses to start without one. |
+| `GA_MCP_PATH` | `/mcp` | Path of the MCP endpoint. |
+| `GA_MCP_PORT` | `8080` | Port (`PORT` is accepted as a fallback). |
+| `GA_MCP_JSON_RESPONSE` | `false` | `true` for plain JSON responses instead of SSE framing. |
+| `GA_MCP_ALLOWED_HOSTS` | empty | Comma-separated hostnames. When set, DNS rebinding protection is enabled and scoped to them. |
+
+Credentials work the same way as for stdio — `google.auth.default()`, so a
+platform that provides application default credentials (Cloud Run, GCE, GKE)
+needs no key material at all. In a container without one, the entrypoint accepts
+`GOOGLE_SERVICE_ACCOUNT_JSON_BASE64` and materialises it for you.
+
+**See [`docs/remote/README.md`](docs/remote/README.md)** for the full variable
+reference, the deployment walkthrough, the `curl` verification recipe, and the
+measured client-compatibility notes — including a DNS-rebinding default that
+answers `421` to every request behind a reverse proxy if it is left alone.
+
 ## Try it out 🥼
 
 Launch Gemini Code Assist or Gemini CLI and type `/mcp`. You should see

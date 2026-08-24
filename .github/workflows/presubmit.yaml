@@ -29,3 +29,58 @@ jobs:
       run: nox -s lint
     - name: Run tests
       run: nox -s tests-${{ matrix.python-version }}
+
+  # Covers what the unit tests cannot: that the image builds, that it boots as a
+  # non-root user, that the console script exists, and that tools/list answers
+  # without any Google credentials configured.
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ci-token-aaaabbbbccccddddeeee
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+
+    - name: Build image
+      run: docker build -t ga-mcp:ci .
+
+    - name: Start container
+      run: |
+        docker run -d --name ga-mcp -p 8080:8080 \
+          -e GA_MCP_BEARER_TOKEN="$TOKEN" ga-mcp:ci
+
+    - name: Wait for health
+      run: |
+        for _ in $(seq 1 30); do
+          if curl -fsS http://127.0.0.1:8080/healthz; then exit 0; fi
+          sleep 1
+        done
+        echo "health endpoint never came up" >&2
+        exit 1
+
+    - name: Runs as a non-root user
+      run: test "$(docker exec ga-mcp id -u)" = 10001
+
+    - name: Rejects an unauthenticated call
+      run: |
+        code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+          http://127.0.0.1:8080/mcp \
+          -H 'Content-Type: application/json' \
+          -H 'Accept: application/json, text/event-stream' \
+          -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}')
+        test "$code" = 401 || { echo "expected 401, got $code" >&2; exit 1; }
+
+    - name: Serves all ten tools without Google credentials
+      run: |
+        curl -sS -N -X POST http://127.0.0.1:8080/mcp \
+          -H "Authorization: Bearer $TOKEN" \
+          -H 'Content-Type: application/json' \
+          -H 'Accept: application/json, text/event-stream' \
+          -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+        | sed -n 's/^data: //p' \
+        | python3 -c 'import json,sys; t=json.load(sys.stdin)["result"]["tools"]; assert len(t)==10, t; print("tools:", len(t))'
+
+    - name: Container logs
+      if: always()
+      run: docker logs ga-mcp
